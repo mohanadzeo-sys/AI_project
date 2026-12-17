@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>مقارنة A* و UCS و Greedy</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 22px;
+        font-family: -apple-system, "Segoe UI", Tahoma, sans-serif;
+        background: #f6f7f9;
+        color: #1f2428;
+      }
+      h1 {
+        font-size: 21px;
+        margin: 0 0 4px;
+      }
+      .sub {
+        font-size: 13px;
+        color: #5b6670;
+        margin: 0 0 18px;
+        line-height: 1.6;
+      }
+      .wrap {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e2e6ea;
+        border-radius: 10px;
+        padding: 12px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      }
+      .card h2 {
+        font-size: 15px;
+        margin: 0 0 2px;
+      }
+      .card .stat {
+        font-size: 12px;
+        color: #5b6670;
+        margin: 0 0 8px;
+      }
+      svg {
+        display: block;
+        border-radius: 6px;
+      }
+      svg rect.cell {
+        cursor: pointer;
+      }
+      table {
+        border-collapse: collapse;
+        margin-top: 18px;
+        background: #fff;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      th,
+      td {
+        border: 1px solid #e2e6ea;
+        padding: 7px 16px;
+        font-size: 13px;
+        text-align: right;
+      }
+      th {
+        background: #eef1f4;
+        font-weight: 600;
+      }
+      .legend {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: #5b6670;
+        margin-top: 14px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sw {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .best {
+        color: #1b5e20;
+        font-weight: 700;
+      }
+      button {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 12px;
+        border-radius: 7px;
+        border: 1px solid #cfd6dc;
+        background: #fff;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #f0f3f6;
+      }
+      label.chk {
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
+      label.chk input {
+        cursor: pointer;
+      }
+      input.num {
+        width: 62px;
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 8px;
+        border-radius: 7px;
+        border: 1px solid #cfd6dc;
+        text-align: center;
+      }
+      .bar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>مقارنة A* و UCS و Greedy على خريطة مستشفيات</h1>
+    <p class="sub">
+      دوس على أي خانة فاضية عشان تحدد نقطة البداية، والتلاتة هيشتغلوا عليها
+      فورًا. المستشفيات أماكنها ثابتة، واللي بيتغير هو مين فيها سرير فاضي.
+    </p>
+    <div class="bar">
+      <button id="rand">نقطة بداية عشوائية</button>
+      <span class="sub" style="margin: 0">أو اكتب الإحداثيات:</span>
+      <input id="ix" type="number" min="0" max="11" value="1" class="num" />
+      <input id="iy" type="number" min="0" max="11" value="1" class="num" />
+      <button id="go">تطبيق</button>
+      <span class="sub" id="err" style="margin: 0; color: #b71c1c"></span>
+      <span class="sub" id="startLabel" style="margin: 0"></span>
+    </div>
+    <div class="bar">
+      <span class="sub" style="margin: 0">المستشفيات اللي فيها سرير:</span>
+      <label class="chk"><input type="checkbox" id="hbA" checked /> A</label>
+      <label class="chk"><input type="checkbox" id="hbB" checked /> B</label>
+      <label class="chk"><input type="checkbox" id="hbC" checked /> C</label>
+      <button id="autoGoals">تلقائي حسب نقطة البداية</button>
+      <span class="sub" id="goalMsg" style="margin: 0; color: #b71c1c"></span>
+    </div>
+    <div class="wrap" id="panels"></div>
+    <table id="cmp"></table>
+    <div class="legend">
+      <span><i class="sw" style="background: #1565c0"></i> البداية</span>
+      <span
+        ><i class="sw" style="background: #2e7d32"></i> مستشفى فيها سرير</span
+      >
+      <span><i class="sw" style="background: #c62828"></i> مستشفى مليان</span>
+      <span><i class="sw" style="background: #c8e6c9"></i> خانات A* فحصها</span>
+      <span
+        ><i class="sw" style="background: #bbdefb"></i> خانات UCS فحصها</span
+      >
+      <span
+        ><i class="sw" style="background: #ffe0b2"></i> خانات Greedy فحصها</span
+      >
+    </div>
+
+    <script>
+      const N = 12;
+      const WALLS = new Set(
+        [
+          [0, 0],
+          [1, 0],
+          [2, 0],
+          [3, 0],
+          [4, 0],
+          [5, 0],
+          [6, 0],
+          [7, 0],
+          [8, 0],
+          [9, 0],
+          [10, 0],
+          [0, 1],
+          [0, 2],
+          [2, 2],
+          [4, 2],
+          [6, 2],
+          [7, 2],
+          [8, 2],
+          [9, 2],
+          [10, 2],
+          [2, 3],
+          [6, 3],
+          [10, 3],
+          [0, 4],
+          [2, 4],
+          [4, 4],
+          [5, 4],
+          [6, 4],
+          [8, 4],
+          [10, 4],
+          [0, 5],
+          [2, 5],
+          [8, 5],
+          [0, 6],
+          [2, 6],
+          [3, 6],
+          [4, 6],
+          [6, 6],
+          [8, 6],
+          [9, 6],
+          [10, 6],
+          [11, 6],
+          [0, 7],
+          [0, 8],
+          [1, 8],
+          [2, 8],
+          [3, 8],
+          [4, 8],
+          [5, 8],
+          [6, 8],
+          [7, 8],
+          [8, 8],
+          [10, 8],
+          [2, 9],
+          [8, 9],
+          [0, 10],
+          [2, 10],
+          [4, 10],
+          [6, 10],
+          [8, 10],
+          [10, 10],
+          [11, 10],
+          [0, 11],
+          [6, 11],
+        ].map((p) => p[0] + "," + p[1]),
+      );
+      const HOSPITALS = [
+        ["A", 1, 11],
+        ["B", 11, 7],
+        ["C", 11, 11],
+      ];
+      const CELL = 30;
+
+      const key = (x, y) => x + "," + y;
+      const free = (x, y) =>
+        x >= 0 && y >= 0 && x < N && y < N && !WALLS.has(key(x, y));
+      const nbrs = (x, y) =>
+        [
+          [x + 1, y],
+          [x - 1, y],
+          [x, y + 1],
+          [x, y - 1],
+        ].filter((p) => free(p[0], p[1]));
+      const manh = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+      const isHospital = (x, y) =>
+        HOSPITALS.some((h) => h[1] === x && h[2] === y);
+
+      let autoGoals = true;
+      let manualGoals = null;
+      let currentStart = [1, 1];
+
+      function selectedFromBoxes() {
+        const picked = [];
+        for (let i = 0; i < HOSPITALS.length; i++) {
+          const box = document.getElementById("hb" + HOSPITALS[i][0]);
+          if (box && box.checked) picked.push(HOSPITALS[i]);
+        }
+        return picked;
+      }
+
+      function syncBoxes(goals) {
+        for (let i = 0; i < HOSPITALS.length; i++) {
+          const box = document.getElementById("hb" + HOSPITALS[i][0]);
+          if (!box) continue;
+          box.checked = goals.some((g) => g[0] === HOSPITALS[i][0]);
+        }
+      }
+
+      function goalsFor(start) {
+        return autoGoals ? availableHospitals(start) : manualGoals;
+      }
+
+      function availableHospitals(start) {
+        let seed = start[0] * 97 + start[1] * 31 + 7;
+        const rnd = () => {
+          seed = (seed * 1103515245 + 12345) % 2147483648;
+          return seed / 2147483648;
+        };
+        let picked;
+        do {
+          picked = HOSPITALS.filter(() => rnd() < 0.5);
+        } while (picked.length === 0);
+        return picked;
+      }
+
+      function search(start, goals, mode) {
+        const goalSet = new Set(goals.map((h) => key(h[1], h[2])));
+        const h = (x, y) =>
+          Math.min.apply(
+            null,
+            goals.map((g) => manh([x, y], [g[1], g[2]])),
+          );
+        const parent = new Map();
+        const bestG = new Map();
+        const closed = new Set();
+        const order = [];
+        let counter = 0;
+        const pri = (x, y, g) => {
+          counter++;
+          if (mode === "ucs") return [g, counter];
+          if (mode === "astar") return [g + h(x, y), h(x, y), counter];
+          return [h(x, y), counter];
+        };
+        const cmp = (a, b) => {
+          for (let i = 0; i < Math.max(a.length, b.length); i++) {
+            const d = (a[i] || 0) - (b[i] || 0);
+            if (d) return d;
+          }
+          return 0;
+        };
+        parent.set(key(start[0], start[1]), null);
+        bestG.set(key(start[0], start[1]), 0);
+        const frontier = [
+          { p: pri(start[0], start[1], 0), g: 0, x: start[0], y: start[1] },
+        ];
+
+        while (frontier.length) {
+          frontier.sort((a, b) => cmp(a.p, b.p));
+          const cur = frontier.shift();
+          const ck = key(cur.x, cur.y);
+          if (closed.has(ck)) continue;
+          if (
+            mode !== "greedy" &&
+            cur.g > (bestG.has(ck) ? bestG.get(ck) : Infinity)
+          )
+            continue;
+          closed.add(ck);
+          order.push([cur.x, cur.y]);
+          if (goalSet.has(ck)) {
+            const path = [];
+            let k = ck;
+            while (k !== null) {
+              const parts = k.split(",");
+              path.push([+parts[0], +parts[1]]);
+              k = parent.get(k);
+            }
+            path.reverse();
+            return {
+              path: path,
+              cost: path.length - 1,
+              expanded: order.length,
+              expandedCells: order,
+            };
+          }
+          const nb = nbrs(cur.x, cur.y);
+          for (let i = 0; i < nb.length; i++) {
+            const nx = nb[i][0],
+              ny = nb[i][1],
+              nk = key(nx, ny),
+              ng = cur.g + 1;
+            if (mode === "greedy") {
+              if (!parent.has(nk)) {
+                parent.set(nk, ck);
+                frontier.push({ p: pri(nx, ny, 0), g: 0, x: nx, y: ny });
+              }
+            } else if (ng < (bestG.has(nk) ? bestG.get(nk) : Infinity)) {
+              bestG.set(nk, ng);
+              parent.set(nk, ck);
+              frontier.push({ p: pri(nx, ny, ng), g: ng, x: nx, y: ny });
+            }
+          }
+        }
+        return {
+          path: [],
+          cost: null,
+          expanded: order.length,
+          expandedCells: order,
+        };
+      }
+
+      function svgFor(start, goals, res, color, shade) {
+        const size = N * CELL;
+        let s =
+          '<svg width="' +
+          size +
+          '" height="' +
+          size +
+          '" viewBox="0 0 ' +
+          size +
+          " " +
+          size +
+          '">';
+        for (let y = 0; y < N; y++) {
+          for (let x = 0; x < N; x++) {
+            const fill = WALLS.has(key(x, y)) ? "#37474f" : "#fafafa";
+            s +=
+              '<rect class="cell" data-x="' +
+              x +
+              '" data-y="' +
+              y +
+              '" x="' +
+              x * CELL +
+              '" y="' +
+              (N - 1 - y) * CELL +
+              '" width="' +
+              CELL +
+              '" height="' +
+              CELL +
+              '" fill="' +
+              fill +
+              '" stroke="#e3e3e3"/>';
+          }
+        }
+        for (let i = 0; i < res.expandedCells.length; i++) {
+          const c = res.expandedCells[i];
+          s +=
+            '<rect pointer-events="none" x="' +
+            (c[0] * CELL + 2) +
+            '" y="' +
+            ((N - 1 - c[1]) * CELL + 2) +
+            '" width="' +
+            (CELL - 4) +
+            '" height="' +
+            (CELL - 4) +
+            '" fill="' +
+            shade +
+            '"/>';
+        }
+        if (res.path.length) {
+          const pts = res.path
+            .map(
+              (p) =>
+                p[0] * CELL +
+                CELL / 2 +
+                "," +
+                ((N - 1 - p[1]) * CELL + CELL / 2),
+            )
+            .join(" ");
+          s +=
+            '<polyline pointer-events="none" points="' +
+            pts +
+            '" fill="none" stroke="' +
+            color +
+            '" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>';
+        }
+        for (let i = 0; i < HOSPITALS.length; i++) {
+          const h = HOSPITALS[i];
+          const cx = h[1] * CELL + CELL / 2,
+            cy = (N - 1 - h[2]) * CELL + CELL / 2;
+          const on = goals.some((g) => g[1] === h[1] && g[2] === h[2]);
+          s +=
+            '<circle pointer-events="none" cx="' +
+            cx +
+            '" cy="' +
+            cy +
+            '" r="9.5" fill="' +
+            (on ? "#2e7d32" : "#c62828") +
+            '" stroke="#fff" stroke-width="2"/>';
+          s +=
+            '<text pointer-events="none" x="' +
+            cx +
+            '" y="' +
+            (cy + 4) +
+            '" font-size="11" fill="#fff" text-anchor="middle" font-family="sans-serif">' +
+            h[0] +
+            "</text>";
+        }
+        const sx = start[0] * CELL + CELL / 2,
+          sy = (N - 1 - start[1]) * CELL + CELL / 2;
+        s +=
+          '<circle pointer-events="none" cx="' +
+          sx +
+          '" cy="' +
+          sy +
+          '" r="9.5" fill="#1565c0" stroke="#0d47a1" stroke-width="2"/>';
+        s +=
+          '<text pointer-events="none" x="' +
+          sx +
+          '" y="' +
+          (sy + 4) +
+          '" font-size="11" fill="#fff" text-anchor="middle" font-family="sans-serif">S</text>';
+        s += "</svg>";
+        return s;
+      }
+
+      const MODES = [
+        { id: "astar", label: "A*", color: "#2e7d32", shade: "#c8e6c9" },
+        { id: "ucs", label: "UCS", color: "#1565c0", shade: "#bbdefb" },
+        { id: "greedy", label: "Greedy", color: "#b71c1c", shade: "#ffe0b2" },
+      ];
+
+      function render(start) {
+        currentStart = start;
+        const goals = goalsFor(start);
+        syncBoxes(goals);
+        const results = {};
+        let bestCost = Infinity,
+          bestExpanded = Infinity;
+        for (let i = 0; i < MODES.length; i++) {
+          const r = search(start, goals, MODES[i].id);
+          results[MODES[i].id] = r;
+          if (r.cost !== null && r.cost < bestCost) bestCost = r.cost;
+          if (r.expanded < bestExpanded) bestExpanded = r.expanded;
+        }
+
+        let panels = "";
+        for (let i = 0; i < MODES.length; i++) {
+          const m = MODES[i],
+            r = results[m.id];
+          const cost = r.cost === null ? "-" : r.cost;
+          panels +=
+            '<div class="card"><h2>' +
+            m.label +
+            "</h2>" +
+            '<p class="stat">التكلفة <b>' +
+            cost +
+            "</b> · فحص <b>" +
+            r.expanded +
+            "</b> حالة</p>" +
+            svgFor(start, goals, r, m.color, m.shade) +
+            "</div>";
+        }
+        document.getElementById("panels").innerHTML = panels;
+
+        let rows =
+          "<tr><th>الطريقة</th><th>التكلفة</th><th>عدد الحالات المفحوصة</th><th>الوضع</th></tr>";
+        for (let i = 0; i < MODES.length; i++) {
+          const m = MODES[i],
+            r = results[m.id];
+          const optimal = r.cost !== null && r.cost === bestCost;
+          const fewest = r.expanded === bestExpanded;
+          const verdict = optimal
+            ? fewest
+              ? "أمثل وأقل فحصًا"
+              : "أمثل"
+            : "مش أمثل";
+          const cls = optimal ? ' class="best"' : "";
+          rows +=
+            "<tr><td>" +
+            m.label +
+            "</td><td" +
+            cls +
+            ">" +
+            (r.cost === null ? "-" : r.cost) +
+            "</td><td>" +
+            r.expanded +
+            "</td><td" +
+            cls +
+            ">" +
+            verdict +
+            "</td></tr>";
+        }
+        document.getElementById("cmp").innerHTML = rows;
+
+        const names = goals.map((g) => g[0]).join(", ");
+        document.getElementById("startLabel").textContent =
+          "نقطة البداية (" +
+          start[0] +
+          ", " +
+          start[1] +
+          ") · المستشفيات المتاحة: " +
+          names;
+        document.getElementById("ix").value = start[0];
+        document.getElementById("iy").value = start[1];
+
+        const svgs = document.querySelectorAll("#panels svg");
+        for (let i = 0; i < svgs.length; i++) {
+          const svg = svgs[i];
+          svg.style.cursor = "pointer";
+          svg.addEventListener("click", function (ev) {
+            const r = svg.getBoundingClientRect();
+            if (!r.width) return;
+            const scale = (N * CELL) / r.width;
+            const px = (ev.clientX - r.left) * scale;
+            const py = (ev.clientY - r.top) * scale;
+            const x = Math.floor(px / CELL);
+            const y = N - 1 - Math.floor(py / CELL);
+            if (!free(x, y)) return;
+            if (isHospital(x, y)) {
+              document.getElementById("err").textContent =
+                "الخانة (" + x + ", " + y + ") مستشفى، اختار خانة غيرها";
+              return;
+            }
+            document.getElementById("err").textContent = "";
+            render([x, y]);
+          });
+        }
+      }
+
+      function applyInput() {
+        const x = parseInt(document.getElementById("ix").value, 10);
+        const y = parseInt(document.getElementById("iy").value, 10);
+        const err = document.getElementById("err");
+        if (isNaN(x) || isNaN(y) || x < 0 || y < 0 || x >= N || y >= N) {
+          err.textContent = "اكتب رقمين من 0 لـ 11";
+          return;
+        }
+        if (!free(x, y)) {
+          err.textContent = "الخانة (" + x + ", " + y + ") حيطة، جرب غيرها";
+          return;
+        }
+        if (isHospital(x, y)) {
+          err.textContent =
+            "الخانة (" + x + ", " + y + ") مستشفى، اختار خانة غيرها";
+          return;
+        }
+        err.textContent = "";
+        render([x, y]);
+      }
+
+      document.getElementById("go").onclick = applyInput;
+
+      function onGoalBoxChange() {
+        const picked = selectedFromBoxes();
+        const msg = document.getElementById("goalMsg");
+        if (picked.length === 0) {
+          msg.textContent = "لازم مستشفى واحد على الأقل";
+          syncBoxes(goalsFor(currentStart));
+          return;
+        }
+        msg.textContent = "";
+        autoGoals = false;
+        manualGoals = picked;
+        render(currentStart);
+      }
+
+      for (let i = 0; i < HOSPITALS.length; i++) {
+        const box = document.getElementById("hb" + HOSPITALS[i][0]);
+        if (box) box.addEventListener("change", onGoalBoxChange);
+      }
+
+      document.getElementById("autoGoals").onclick = function () {
+        autoGoals = true;
+        manualGoals = null;
+        document.getElementById("goalMsg").textContent = "";
+        render(currentStart);
+      };
+      ["ix", "iy"].forEach(function (id) {
+        document.getElementById(id).addEventListener("keydown", function (e) {
+          if (e.key === "Enter") applyInput();
+        });
+      });
+
+      document.getElementById("rand").onclick = function () {
+        const cells = [];
+        for (let x = 0; x < N; x++)
+          for (let y = 0; y < N; y++)
+            if (free(x, y) && !isHospital(x, y)) cells.push([x, y]);
+        render(cells[Math.floor(Math.random() * cells.length)]);
+      };
+
+      render([1, 1]);
+    </script>
+  </body>
+</html>
